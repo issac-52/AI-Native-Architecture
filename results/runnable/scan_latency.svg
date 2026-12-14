@@ -3,24 +3,24 @@
 <text x="30" y="42" fill="#f8fafc" font-family="Arial,sans-serif" font-size="22" font-weight="bold">Runnable source: full lexical scan</text>
 <text x="30" y="63" fill="#94a3b8" font-family="Arial,sans-serif" font-size="12">Different source sizes. Not an AI-agent speed comparison.</text>
 <text x="24" y="107.0" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="15">ai_native</text>
-<rect x="240" y="89.0" width="306.5" height="25" rx="4" fill="#52b8ad"/>
-<text x="554.5" y="107.0" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.396 ms</text>
+<rect x="240" y="89.0" width="306.3" height="25" rx="4" fill="#52b8ad"/>
+<text x="554.3" y="107.0" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.396 ms</text>
 <text x="24" y="153.6" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="15">ddd</text>
-<rect x="240" y="135.6" width="347.8" height="25" rx="4" fill="#52b8ad"/>
-<text x="595.8" y="153.6" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.449 ms</text>
+<rect x="240" y="135.6" width="346.9" height="25" rx="4" fill="#52b8ad"/>
+<text x="594.9" y="153.6" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.448 ms</text>
 <text x="24" y="200.1" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="15">fsd_frontend</text>
 <rect x="240" y="182.1" width="690.0" height="25" rx="4" fill="#52b8ad"/>
-<text x="938.0" y="200.1" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.890 ms</text>
+<text x="938.0" y="200.1" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.892 ms</text>
 <text x="24" y="246.7" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="15">hexagonal</text>
-<rect x="240" y="228.7" width="501.1" height="25" rx="4" fill="#52b8ad"/>
-<text x="749.1" y="246.7" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.647 ms</text>
+<rect x="240" y="228.7" width="498.8" height="25" rx="4" fill="#52b8ad"/>
+<text x="746.8" y="246.7" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.645 ms</text>
 <text x="24" y="293.3" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="15">layered</text>
-<rect x="240" y="275.3" width="286.2" height="25" rx="4" fill="#52b8ad"/>
-<text x="534.2" y="293.3" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.369 ms</text>
+<rect x="240" y="275.3" width="289.6" height="25" rx="4" fill="#52b8ad"/>
+<text x="537.6" y="293.3" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.374 ms</text>
 <text x="24" y="339.9" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="15">modular_monolith</text>
-<rect x="240" y="321.9" width="309.4" height="25" rx="4" fill="#52b8ad"/>
-<text x="557.4" y="339.9" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.399 ms</text>
+<rect x="240" y="321.9" width="307.6" height="25" rx="4" fill="#52b8ad"/>
+<text x="555.6" y="339.9" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.398 ms</text>
 <text x="24" y="386.4" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="15">vertical_slice</text>
-<rect x="240" y="368.4" width="307.1" height="25" rx="4" fill="#52b8ad"/>
-<text x="555.1" y="386.4" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.396 ms</text>
+<rect x="240" y="368.4" width="306.4" height="25" rx="4" fill="#52b8ad"/>
+<text x="554.4" y="386.4" fill="#f8fafc" font-family="Arial,sans-serif" font-size="14">0.396 ms</text>
 </svg>

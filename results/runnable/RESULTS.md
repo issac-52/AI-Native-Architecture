@@ -3,20 +3,20 @@
 > **NOT a comparison of AI reasoning or AI coding productivity.** Actual code
 > from runnable architecture examples, searched by a Python lexical scanner.
 
-- UTC: 2026-12-14T02:18:57.883845+00:00
+- UTC: 2026-12-14T04:11:29.938904+00:00
 - Platform: Linux-7.0.0-1020-azure-x86_64-with-glibc2.43
 - Repetitions: 100 per profile/query
 - Seed: 20261123
 
 | Profile | Source files | Source LOC | Source bytes | Scan median (ms) |
 |---|---:|---:|---:|---:|
-| ai_native | 6 | 156 | 5857 | 0.395542 |
-| ddd | 8 | 158 | 6721 | 0.448765 |
-| fsd_frontend | 15 | 190 | 7791 | 0.890376 |
-| hexagonal | 10 | 181 | 7599 | 0.646620 |
-| layered | 7 | 175 | 6531 | 0.369295 |
-| modular_monolith | 8 | 150 | 6304 | 0.399218 |
-| vertical_slice | 8 | 157 | 6254 | 0.396346 |
+| ai_native | 6 | 156 | 5857 | 0.395908 |
+| ddd | 8 | 158 | 6721 | 0.448375 |
+| fsd_frontend | 15 | 190 | 7791 | 0.891817 |
+| hexagonal | 10 | 181 | 7599 | 0.644648 |
+| layered | 7 | 175 | 6531 | 0.374311 |
+| modular_monolith | 8 | 150 | 6304 | 0.397558 |
+| vertical_slice | 8 | 157 | 6254 | 0.395979 |
 
 ![Lexical full-scan time](scan_latency.svg)
 
