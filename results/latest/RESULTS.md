@@ -2,7 +2,7 @@
 
 > **NOT AI performance evidence.** Identical source bytes, different paths; full lexical file scans.
 
-- UTC: 2026-11-23T07:07:04.833503+00:00
+- UTC: 2026-12-14T02:18:56.658238+00:00
 - Platform: Linux-7.0.0-1020-azure-x86_64-with-glibc2.43
 - Source SHA-256: \`001ec0f47b659cc23692c0d556f87814ba561377c180dcd12e41b21b427de104\`
 - Repetitions per profile/query: 100
@@ -10,13 +10,13 @@
 
 | Profile | Median of query medians (ms) | Files opened | Bytes read |
 |---|---:|---:|---:|
-| ai_native | 0.325887 | 7 | 6531 |
-| ddd_context | 0.423498 | 7 | 6531 |
-| fsd_frontend | 0.422023 | 7 | 6531 |
-| hexagonal | 0.520175 | 7 | 6531 |
-| layered | 0.348328 | 7 | 6531 |
-| modular_monolith | 0.446348 | 7 | 6531 |
-| vertical_slice | 0.351126 | 7 | 6531 |
+| ai_native | 0.313732 | 7 | 6531 |
+| ddd_context | 0.404619 | 7 | 6531 |
+| fsd_frontend | 0.404211 | 7 | 6531 |
+| hexagonal | 0.495793 | 7 | 6531 |
+| layered | 0.334759 | 7 | 6531 |
+| modular_monolith | 0.428895 | 7 | 6531 |
+| vertical_slice | 0.336318 | 7 | 6531 |
 
 ![Discovery latency](discovery_time.svg)
 
