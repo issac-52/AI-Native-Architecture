@@ -13,10 +13,11 @@
 - Actual runnable-code lexical scans, with separately archived CSV/JSON/SVG.
 - **Not complete:** cross-domain contracts, deeper modular-boundary enforcement, realistic domain complexity, rich DDD value objects and event flows.
 
-## Stage 2a — pilot harness built; real Codex measurements pending
+## Stage 2a — pilot harness built (Codex + Claude Code); real measurements pending
 - `scripts/agent_discovery_trial.py` builds isolated Git fixtures with only the assigned architecture.
 - Uses Codex `exec --json --sandbox read-only` with a pinned model and identical prompt.
 - Pre-registered T01 minimum source-file loci; reports precision/recall, wall time, tokens and tool calls.
+- 2026-12-14: `--agent claude` runs the same trial on Claude Code (read-only tool allowlist, stream-json parsing, separate output folder).
 - Tests validate scoring, event parsing and fixture isolation **without making model calls**.
 - Actual authenticated Codex trial execution has not occurred in this project session. Local authentication is required, and model usage may incur charges.
 - Data remains local in gitignored `results/agent-local/` until reviewed for publication.
