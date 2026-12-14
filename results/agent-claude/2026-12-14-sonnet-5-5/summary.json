@@ -1,0 +1,77 @@
+{
+  "experiment_type": "REAL_CLAUDE_CODE_READ_ONLY_DISCOVERY",
+  "agent": "claude",
+  "not_implementation_success": true,
+  "profiles": [
+    {
+      "profile": "ai_native",
+      "runs": 3,
+      "valid_runs": 3,
+      "median_recall": 1.0,
+      "median_recall_adjudicated": 1.0,
+      "median_tool_calls": 6,
+      "median_wall_seconds": 11.786,
+      "median_input_tokens": 41647
+    },
+    {
+      "profile": "ddd",
+      "runs": 3,
+      "valid_runs": 3,
+      "median_recall": 1.0,
+      "median_recall_adjudicated": 1.0,
+      "median_tool_calls": 5,
+      "median_wall_seconds": 10.645,
+      "median_input_tokens": 41263
+    },
+    {
+      "profile": "fsd_frontend",
+      "runs": 3,
+      "valid_runs": 3,
+      "median_recall": 0.5,
+      "median_recall_adjudicated": 1.0,
+      "median_tool_calls": 6,
+      "median_wall_seconds": 12.605,
+      "median_input_tokens": 41507
+    },
+    {
+      "profile": "hexagonal",
+      "runs": 3,
+      "valid_runs": 3,
+      "median_recall": 1.0,
+      "median_recall_adjudicated": 1.0,
+      "median_tool_calls": 5,
+      "median_wall_seconds": 11.626,
+      "median_input_tokens": 41566
+    },
+    {
+      "profile": "layered",
+      "runs": 3,
+      "valid_runs": 3,
+      "median_recall": 1.0,
+      "median_recall_adjudicated": 1.0,
+      "median_tool_calls": 6,
+      "median_wall_seconds": 11.788,
+      "median_input_tokens": 41663
+    },
+    {
+      "profile": "modular_monolith",
+      "runs": 3,
+      "valid_runs": 3,
+      "median_recall": 1.0,
+      "median_recall_adjudicated": 1.0,
+      "median_tool_calls": 6,
+      "median_wall_seconds": 10.681,
+      "median_input_tokens": 41752
+    },
+    {
+      "profile": "vertical_slice",
+      "runs": 3,
+      "valid_runs": 3,
+      "median_recall": 1.0,
+      "median_recall_adjudicated": 1.0,
+      "median_tool_calls": 4,
+      "median_wall_seconds": 8.499,
+      "median_input_tokens": 40654
+    }
+  ]
+}
