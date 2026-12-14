@@ -9,3 +9,4 @@
 results/agent-local/
 results/local/
 results/local-runnable/
+**/__pycache__/

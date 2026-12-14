@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Run honest, read-only Codex discovery trials in isolated git repositories.
+"""Run honest, read-only agent discovery trials in isolated git repositories.
+
+Supported agents: Codex CLI (`--agent codex`, default) and Claude Code
+(`--agent claude`). Both receive the identical prompt, schema and fixture.
 
 Unlike benchmark_discovery.py or benchmark_runnable.py this tool can run a real
 LLM coding agent. It is deliberately NOT run in public CI: requires user's
-local Codex authentication and may consume paid model usage. Dry run is free.
+local agent CLI authentication and may consume paid model usage. Dry run is free.
 
 Primary research outcome: recall of two pre-registered code-change loci.
 Secondary: precision, time, tokens, unique CLI tool calls. Does NOT measure
@@ -81,6 +84,18 @@ COMMON_AGENT_RULES = (
 )
 
 
+AGENTS = {
+    "codex": {"label": "Codex", "bin": "codex", "rules_file": "AGENTS.md",
+              "experiment_type": "REAL_CODEX_READ_ONLY_DISCOVERY"},
+    "claude": {"label": "Claude Code", "bin": "claude", "rules_file": "CLAUDE.md",
+               "experiment_type": "REAL_CLAUDE_CODE_READ_ONLY_DISCOVERY"},
+}
+# Claude Code has no OS-level read-only sandbox flag equivalent to Codex's
+# `--sandbox read-only`; instead only non-mutating built-in tools are exposed.
+CLAUDE_READ_ONLY_TOOLS = "Read,Glob,Grep"
+CLAUDE_OUTPUT_TOOL = "StructuredOutput"
+
+
 def normalize_paths(files):
     if not isinstance(files, list) or any(not isinstance(x, str) for x in files):
         raise ValueError("files must be an array of strings")
@@ -137,13 +152,103 @@ def parse_codex_events(log_file):
             "turn_completed": completed, "events": events}
 
 
-def build_fixture(profile, destination, context="code-only"):
+def parse_claude_events(log_file):
+    """Parse `claude -p --output-format stream-json --verbose` JSONL.
+
+    Claude reports uncached, cache-write and cache-read input separately.
+    To match Codex semantics (input_tokens includes cached input) they are
+    summed into input_tokens; the components stay available separately.
+    """
+    usage = {"input_tokens": 0, "cached_input_tokens": 0,
+             "cache_creation_input_tokens": 0, "output_tokens": 0}
+    completed = False
+    tools = set()
+    events = 0
+    structured = None
+    last_output_tool_input = None
+    result_text = None
+    resolved_model = ""
+    cost = None
+    turns = None
+    with Path(log_file).open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            events += 1
+            event_type = event.get("type", "")
+            if event_type == "system" and event.get("subtype") == "init":
+                resolved_model = event.get("model") or resolved_model
+            elif event_type == "assistant":
+                for block in (event.get("message") or {}).get("content") or []:
+                    if not isinstance(block, dict) or block.get("type") != "tool_use":
+                        continue
+                    if block.get("name") == CLAUDE_OUTPUT_TOOL:
+                        last_output_tool_input = block.get("input")
+                    elif block.get("id"):
+                        tools.add(block["id"])
+            elif event_type == "result":
+                raw = event.get("usage") or {}
+                fresh = int(raw.get("input_tokens", 0) or 0)
+                written = int(raw.get("cache_creation_input_tokens", 0) or 0)
+                read = int(raw.get("cache_read_input_tokens", 0) or 0)
+                usage["input_tokens"] += fresh + written + read
+                usage["cached_input_tokens"] += read
+                usage["cache_creation_input_tokens"] += written
+                usage["output_tokens"] += int(raw.get("output_tokens", 0) or 0)
+                completed = (event.get("subtype") == "success"
+                             and not event.get("is_error"))
+                structured = event.get("structured_output", structured)
+                result_text = event.get("result", result_text)
+                cost = event.get("total_cost_usd", cost)
+                turns = event.get("num_turns", turns)
+    answer = structured if isinstance(structured, dict) else None
+    if answer is None and isinstance(last_output_tool_input, dict):
+        answer = last_output_tool_input
+    if answer is None and isinstance(result_text, str):
+        try:
+            candidate = json.loads(result_text)
+            answer = candidate if isinstance(candidate, dict) else None
+        except json.JSONDecodeError:
+            answer = None
+    return {**usage, "tool_calls": len(tools), "turn_completed": completed,
+            "events": events, "answer": answer, "resolved_model": resolved_model,
+            "cost_usd": cost, "num_turns": turns}
+
+
+def agent_command(args, schema_file, final_message):
+    if args.agent == "claude":
+        return [
+            args.agent_bin, "-p", "--model", args.model,
+            "--output-format", "stream-json", "--verbose",
+            "--tools", CLAUDE_READ_ONLY_TOOLS,
+            "--permission-mode", "dontAsk", "--no-session-persistence",
+            "--strict-mcp-config", "--setting-sources", "project",
+            "--disable-slash-commands",
+            "--json-schema", json.dumps(SCHEMA), PROMPT,
+        ]
+    return [
+        args.agent_bin, "exec", "--ephemeral",
+        "--json", "--sandbox", "read-only",
+        "--model", args.model, "--output-schema", str(schema_file),
+        "--output-last-message", str(final_message), PROMPT,
+    ]
+
+
+def build_fixture(profile, destination, context="code-only", agent="codex"):
     destination = Path(destination)
     for filename in file_paths(profile):
         target = destination / filename.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(filename, target)
-    (destination / "AGENTS.md").write_text(COMMON_AGENT_RULES, encoding="utf-8")
+    # Same generic rules for every agent, in the file that agent auto-loads.
+    (destination / AGENTS[agent]["rules_file"]).write_text(
+        COMMON_AGENT_RULES, encoding="utf-8")
     if context == "native-docs" and profile == "ai_native":
         for folder in (
             "domains/order/specification", "domains/order/contract",
@@ -168,27 +273,28 @@ def run_trial(profile, trial, args, output, schema_file, git_sha):
     final_message = output / (identifier + "-final.json")
     stderr_log = output / (identifier + ".stderr.txt")
     with tempfile.TemporaryDirectory(prefix="architecture-ai-scan-") as directory:
-        fixture = build_fixture(profile, directory, args.context)
+        fixture = build_fixture(profile, directory, args.context, args.agent)
         before = file_state(fixture)
-        command = [
-            args.codex_bin, "exec", "--ephemeral",
-            "--json", "--sandbox", "read-only",
-            "--model", args.model, "--output-schema", str(schema_file),
-            "--output-last-message", str(final_message), PROMPT,
-        ]
+        command = agent_command(args, schema_file, final_message)
         start = time.perf_counter()
         with raw_log.open("w", encoding="utf-8") as standard_out, \
                 stderr_log.open("w", encoding="utf-8") as standard_err:
             try:
                 proc = subprocess.run(command, cwd=fixture, stdout=standard_out,
                                       stderr=standard_err, timeout=args.timeout,
-                                      check=False)
+                                      stdin=subprocess.DEVNULL, check=False)
                 exit_code = proc.returncode
             except subprocess.TimeoutExpired:
                 exit_code = 124
         wall = round(time.perf_counter() - start, 3)
         unexpected_writes = len(file_state(fixture) - before)
-    stats = parse_codex_events(raw_log)
+    if args.agent == "claude":
+        stats = parse_claude_events(raw_log)
+        if stats["answer"] is not None:
+            final_message.write_text(
+                json.dumps(stats["answer"], ensure_ascii=False), encoding="utf-8")
+    else:
+        stats = parse_codex_events(raw_log)
     prediction, parsed = set(), False
     if final_message.exists():
         try:
@@ -203,8 +309,10 @@ def run_trial(profile, trial, args, output, schema_file, git_sha):
     result = score(prediction, gold) if scored else {}
     return {
         "trial_id": identifier, "timestamp_utc": started_at,
-        "base_sha": git_sha, "profile": profile, "task_id": "T01-discovery",
+        "base_sha": git_sha, "agent": args.agent, "profile": profile,
+        "task_id": "T01-discovery",
         "context": args.context, "model": args.model,
+        "resolved_model": stats.get("resolved_model", ""),
         "cli_version": args.cli_version, "source_sha256": fingerprints(file_paths(profile)),
         "prompt_sha256": hashlib.sha256(PROMPT.encode("utf-8")).hexdigest(),
         "exit_code": exit_code, "timed_out": int(exit_code == 124),
@@ -212,7 +320,10 @@ def run_trial(profile, trial, args, output, schema_file, git_sha):
         "wall_seconds": wall,
         "input_tokens": stats["input_tokens"],
         "cached_input_tokens": stats["cached_input_tokens"],
+        "cache_creation_input_tokens": stats.get("cache_creation_input_tokens", ""),
         "output_tokens": stats["output_tokens"],
+        "cost_usd": stats.get("cost_usd", "") if stats.get("cost_usd") is not None else "",
+        "num_turns": stats.get("num_turns", "") if stats.get("num_turns") is not None else "",
         "tool_calls": stats["tool_calls"],
         "unexpected_writes": unexpected_writes,
         "correct_loci": result.get("correct_loci", ""),
@@ -229,7 +340,8 @@ def run_trial(profile, trial, args, output, schema_file, git_sha):
     }
 
 
-def write_report(output, rows):
+def write_report(output, rows, agent="codex"):
+    label = AGENTS[agent]["label"]
     with (output / "trials.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -248,7 +360,8 @@ def write_report(output, rows):
             "median_input_tokens": int(median(r["input_tokens"] for r in valid)) if valid else None,
         })
     (output / "summary.json").write_text(
-        json.dumps({"experiment_type": "REAL_CODEX_READ_ONLY_DISCOVERY",
+        json.dumps({"experiment_type": AGENTS[agent]["experiment_type"],
+                    "agent": agent,
                     "not_implementation_success": True,
                     "profiles": summaries}, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -256,15 +369,15 @@ def write_report(output, rows):
     valid_summaries = [r for r in summaries if r["valid_runs"]]
     if valid_summaries:
         labels = [s["profile"] for s in valid_summaries]
-        draw_chart(output / "agent_recall.svg", "Codex: minimum file discovery recall",
+        draw_chart(output / "agent_recall.svg", label + ": minimum file discovery recall",
                    labels, [100 * s["median_recall"] for s in valid_summaries], "%",
-                   "Measured Codex read-only trials. Higher is better. Small sample sizes.")
-        draw_chart(output / "agent_time.svg", "Codex: wall clock by layout",
+                   "Measured " + label + " read-only trials. Higher is better. Small sample sizes.")
+        draw_chart(output / "agent_time.svg", label + ": wall clock by layout",
                    labels, [s["median_wall_seconds"] for s in valid_summaries], "s",
                    "Measured end-to-end agent runtime; includes tool and model latency.")
     lines = [
-        "# Actual Codex read-only discovery trials",
-        "", "This file is generated ONLY after an authenticated local Codex run.",
+        "# Actual " + label + " read-only discovery trials",
+        "", "This file is generated ONLY after an authenticated local " + label + " run.",
         "The task is file selection, NOT autonomous implementation.",
         "", "| Profile | Valid / Runs | Median recall | Median wall time (s) | Median input tokens |",
         "|---|---:|---:|---:|---:|",
@@ -279,6 +392,8 @@ def write_report(output, rows):
     lines += [
         "", "Invalid or unparsed runs are counted but **not scored as passing**.",
         "Gold paths are expert-selected *minimum loci*, not a complete set of all viable changes.",
+        "Token counts are comparable across layouts for the same agent and model,",
+        "NOT across agents (different system prompts, tools and tokenizers).",
         "See trials.csv, per-run JSONL and stderr for auditability.",
     ]
     (output / "RESULTS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -288,17 +403,27 @@ def write_report(output, rows):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--execute", action="store_true",
-                        help="Actually invoke authenticated Codex CLI (can incur charges).")
+                        help="Actually invoke the authenticated agent CLI (can incur charges).")
+    parser.add_argument("--agent", choices=sorted(AGENTS), default="codex")
     parser.add_argument("--profiles", nargs="+", choices=sorted(PROFILES),
                         default=["layered", "ai_native"])
-    parser.add_argument("--model", help="Pin an exact available Codex model; required for --execute")
+    parser.add_argument("--model", help="Pin an exact available model for the agent; required for --execute")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--seed", type=int, default=20261123)
     parser.add_argument("--context", choices=("code-only", "native-docs"), default="code-only")
     parser.add_argument("--timeout", type=int, default=300)
-    parser.add_argument("--codex-bin", default="codex")
-    parser.add_argument("--output", type=Path, default=ROOT / "results" / "agent-local")
+    parser.add_argument("--agent-bin", "--codex-bin", dest="agent_bin", default=None,
+                        help="CLI executable; defaults to the agent's standard name")
+    parser.add_argument("--output", type=Path, default=None,
+                        help="Default: results/agent-local (codex) or results/agent-local/claude")
     args = parser.parse_args(argv)
+    label = AGENTS[args.agent]["label"]
+    if args.agent_bin is None:
+        args.agent_bin = AGENTS[args.agent]["bin"]
+    if args.output is None:
+        args.output = ROOT / "results" / "agent-local"
+        if args.agent != "codex":
+            args.output = args.output / args.agent
     if args.runs < 1 or args.timeout < 1:
         parser.error("--runs and --timeout must be positive")
     if args.execute and not args.model:
@@ -307,17 +432,19 @@ def main(argv=None):
         for gold in GOLD[profile]:
             if not (ROOT / gold).is_file():
                 parser.error(f"Gold file missing for {profile}: {gold}")
-    print(f"Profiles: {args.profiles}; runs/profile: {args.runs}; context: {args.context}")
+    print(f"Agent: {args.agent}; profiles: {args.profiles}; "
+          f"runs/profile: {args.runs}; context: {args.context}")
     if not args.execute:
         with tempfile.TemporaryDirectory() as folder:
             for profile in args.profiles:
-                path = build_fixture(profile, Path(folder) / profile, args.context)
+                path = build_fixture(profile, Path(folder) / profile, args.context,
+                                     args.agent)
                 print(f"DRY RUN {profile}: {len(file_state(path))} isolated fixture files")
-        print("No Codex invoked, no AI data produced. Use --execute --model MODEL.")
+        print(f"No {label} invoked, no AI data produced. Use --execute --model MODEL.")
         return 0
-    if not shutil.which(args.codex_bin):
-        parser.error("Codex CLI not found on PATH; install and authenticate it locally")
-    args.cli_version = subprocess.run([args.codex_bin, "--version"], capture_output=True,
+    if not shutil.which(args.agent_bin):
+        parser.error(f"{label} CLI not found on PATH; install and authenticate it locally")
+    args.cli_version = subprocess.run([args.agent_bin, "--version"], capture_output=True,
                                      text=True, check=True).stdout.strip()
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                          capture_output=True, text=True, check=True).stdout.strip()
@@ -332,8 +459,8 @@ def main(argv=None):
         print(result["trial_id"], "valid=" + str(result["valid_trial"]),
               "recall=" + str(result["recall"]), "wall_s=" + str(result["wall_seconds"]))
         rows.append(result)
-    summary = write_report(args.output, rows)
-    print("Recorded", len(rows), "real Codex runs to", args.output)
+    summary = write_report(args.output, rows, args.agent)
+    print("Recorded", len(rows), "real", label, "runs to", args.output)
     print(json.dumps(summary, ensure_ascii=False))
     return 0
 
