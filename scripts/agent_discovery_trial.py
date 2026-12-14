@@ -442,8 +442,11 @@ def main(argv=None):
                 print(f"DRY RUN {profile}: {len(file_state(path))} isolated fixture files")
         print(f"No {label} invoked, no AI data produced. Use --execute --model MODEL.")
         return 0
-    if not shutil.which(args.agent_bin):
+    resolved_bin = shutil.which(args.agent_bin)
+    if not resolved_bin:
         parser.error(f"{label} CLI not found on PATH; install and authenticate it locally")
+    # Windows cannot launch npm shims (claude.cmd / codex.cmd) by bare name.
+    args.agent_bin = resolved_bin
     args.cli_version = subprocess.run([args.agent_bin, "--version"], capture_output=True,
                                      text=True, check=True).stdout.strip()
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
