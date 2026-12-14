@@ -13,7 +13,8 @@
 - Actual runnable-code lexical scans, with separately archived CSV/JSON/SVG.
 - **Not complete:** cross-domain contracts, deeper modular-boundary enforcement, realistic domain complexity, rich DDD value objects and event flows.
 
-## Stage 2a — pilot harness built (Codex + Claude Code); real measurements pending
+## Stage 2a — Claude Code pilot measured (2026-12-14); Codex measurements pending
+- **Result:** 21 valid Claude Code runs; no advantage for the AI-Native layout, accuracy saturated, vertical slice used fewer tool calls. See `docs/AGENT_PILOT_2026-12-14.md`.
 - `scripts/agent_discovery_trial.py` builds isolated Git fixtures with only the assigned architecture.
 - Uses Codex `exec --json --sandbox read-only` with a pinned model and identical prompt.
 - Pre-registered T01 minimum source-file loci; reports precision/recall, wall time, tokens and tool calls.

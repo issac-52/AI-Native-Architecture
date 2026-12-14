@@ -61,6 +61,19 @@ GOLD = {
         "variants/fsd-web/src/features/create-order/ui/CreateOrderForm.jsx",
     ],
 }
+# Post-hoc amendment (2026-12-14), made AFTER seeing the first Claude Code
+# pilot and therefore reported separately from the pre-registered score.
+# The baseline frontend keeps its HTTP error handling inside OrderApp.jsx, so
+# one file covers both "validate input" and "show an actionable error". FSD
+# splits them: shared/api/orders.js builds the error message. Either file is a
+# defensible minimum locus for the UI half of T01.
+GOLD_ALTERNATIVES = {
+    "fsd_frontend": {
+        "variants/fsd-web/src/features/create-order/ui/CreateOrderForm.jsx": [
+            "variants/fsd-web/src/shared/api/orders.js",
+        ],
+    },
+}
 PROMPT = (
     "This is a READ-ONLY code discovery task, NOT a request to edit files. "
     "We want to modify a web order management system so that quantities above "
@@ -122,6 +135,23 @@ def score(found, expected):
         "f1": round(f1, 6), "all_loci_found": int(expected <= found),
         "extra_paths": len(found - expected),
     }
+
+
+def score_adjudicated(found, profile):
+    """Score against loci where each locus may have accepted alternatives.
+
+    The pre-registered `score()` stays the primary, unchanged metric.
+    """
+    found = set(found)
+    alternatives = GOLD_ALTERNATIVES.get(profile, {})
+    loci = [{gold, *alternatives.get(gold, [])} for gold in GOLD[profile]]
+    satisfied = sum(1 for accepted in loci if found & accepted)
+    accepted_any = set().union(*loci) if loci else set()
+    extra = len(found - accepted_any)
+    precision = (len(found) - extra) / len(found) if found else 0.0
+    recall = satisfied / len(loci) if loci else 0.0
+    return {"recall_adjudicated": round(recall, 6),
+            "precision_adjudicated": round(precision, 6)}
 
 
 def parse_codex_events(log_file):
@@ -307,6 +337,7 @@ def run_trial(profile, trial, args, output, schema_file, git_sha):
               and unexpected_writes == 0)
     gold = GOLD[profile]
     result = score(prediction, gold) if scored else {}
+    adjudicated = score_adjudicated(prediction, profile) if scored else {}
     return {
         "trial_id": identifier, "timestamp_utc": started_at,
         "base_sha": git_sha, "agent": args.agent, "profile": profile,
@@ -333,6 +364,8 @@ def run_trial(profile, trial, args, output, schema_file, git_sha):
         "f1": result.get("f1", ""),
         "all_loci_found": result.get("all_loci_found", ""),
         "extra_paths": result.get("extra_paths", ""),
+        "recall_adjudicated": adjudicated.get("recall_adjudicated", ""),
+        "precision_adjudicated": adjudicated.get("precision_adjudicated", ""),
         "predicted_files": json.dumps(sorted(prediction), ensure_ascii=False),
         "expected_files": json.dumps(gold, ensure_ascii=False),
         "raw_trace": raw_log.name, "final_response": final_message.name,
@@ -356,6 +389,9 @@ def write_report(output, rows, agent="codex"):
             "runs": sum(r["profile"] == profile for r in rows),
             "valid_runs": len(valid),
             "median_recall": round(median(r["recall"] for r in valid), 4) if valid else None,
+            "median_recall_adjudicated": round(median(
+                r["recall_adjudicated"] for r in valid), 4) if valid else None,
+            "median_tool_calls": median(r["tool_calls"] for r in valid) if valid else None,
             "median_wall_seconds": round(median(r["wall_seconds"] for r in valid), 3) if valid else None,
             "median_input_tokens": int(median(r["input_tokens"] for r in valid)) if valid else None,
         })
@@ -379,18 +415,22 @@ def write_report(output, rows, agent="codex"):
         "# Actual " + label + " read-only discovery trials",
         "", "This file is generated ONLY after an authenticated local " + label + " run.",
         "The task is file selection, NOT autonomous implementation.",
-        "", "| Profile | Valid / Runs | Median recall | Median wall time (s) | Median input tokens |",
-        "|---|---:|---:|---:|---:|",
+        "", "| Profile | Valid / Runs | Median recall (pre-registered) | Median recall (adjudicated) | Median tool calls | Median wall time (s) | Median input tokens |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for s in summaries:
         lines.append(
             f'| {s["profile"]} | {s["valid_runs"]}/{s["runs"]} | '
             f'{s["median_recall"] if s["median_recall"] is not None else "N/A"} | '
+            f'{s["median_recall_adjudicated"] if s["median_recall_adjudicated"] is not None else "N/A"} | '
+            f'{s["median_tool_calls"] if s["median_tool_calls"] is not None else "N/A"} | '
             f'{s["median_wall_seconds"] if s["median_wall_seconds"] is not None else "N/A"} | '
             f'{s["median_input_tokens"] if s["median_input_tokens"] is not None else "N/A"} |'
         )
     lines += [
         "", "Invalid or unparsed runs are counted but **not scored as passing**.",
+        "Adjudicated recall accepts documented alternative loci added post hoc",
+        "(see GOLD_ALTERNATIVES); always report it next to the pre-registered recall.",
         "Gold paths are expert-selected *minimum loci*, not a complete set of all viable changes.",
         "Token counts are comparable across layouts for the same agent and model,",
         "NOT across agents (different system prompts, tools and tokenizers).",
@@ -398,6 +438,32 @@ def write_report(output, rows, agent="codex"):
     ]
     (output / "RESULTS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return summaries
+
+
+NUMERIC = {"valid_trial": int, "input_tokens": int, "tool_calls": int,
+           "wall_seconds": float, "recall": float}
+
+
+def rescore(directory):
+    """Recompute adjudicated scores for an existing trials.csv; no model calls."""
+    directory = Path(directory)
+    with (directory / "trials.csv").open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    if not rows:
+        raise SystemExit("trials.csv has no rows")
+    for row in rows:
+        for key, cast in NUMERIC.items():
+            if row.get(key, "") != "":
+                row[key] = cast(row[key])
+        valid = bool(row["valid_trial"])
+        extra = (score_adjudicated(json.loads(row["predicted_files"]), row["profile"])
+                 if valid else {})
+        row["recall_adjudicated"] = extra.get("recall_adjudicated", "")
+        row["precision_adjudicated"] = extra.get("precision_adjudicated", "")
+    agent = rows[0].get("agent") or "codex"
+    write_report(directory, rows, agent)
+    print("Rescored", len(rows), "existing trials in", directory, "(no agent invoked)")
+    return 0
 
 
 def main(argv=None):
@@ -416,7 +482,11 @@ def main(argv=None):
                         help="CLI executable; defaults to the agent's standard name")
     parser.add_argument("--output", type=Path, default=None,
                         help="Default: results/agent-local (codex) or results/agent-local/claude")
+    parser.add_argument("--rescore", type=Path, metavar="DIR",
+                        help="Recompute scores/report for DIR/trials.csv without any model call")
     args = parser.parse_args(argv)
+    if args.rescore:
+        return rescore(args.rescore)
     label = AGENTS[args.agent]["label"]
     if args.agent_bin is None:
         args.agent_bin = AGENTS[args.agent]["bin"]

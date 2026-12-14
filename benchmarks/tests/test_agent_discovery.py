@@ -127,6 +127,25 @@ class AgentRecorderTests(unittest.TestCase):
         self.assertEqual(codex[:6], ["codex", "exec", "--ephemeral", "--json",
                                      "--sandbox", "read-only"])
 
+    def test_adjudicated_score_accepts_documented_alternative_only(self):
+        backend, form = agent.GOLD["fsd_frontend"]
+        api = "variants/fsd-web/src/shared/api/orders.js"
+        self.assertEqual(agent.score([backend, api], [backend, form])["recall"], 0.5)
+        adjudicated = agent.score_adjudicated([backend, api], "fsd_frontend")
+        self.assertEqual(adjudicated["recall_adjudicated"], 1.0)
+        self.assertEqual(adjudicated["precision_adjudicated"], 1.0)
+        wrong = agent.score_adjudicated([backend, "variants/fsd-web/src/app/main.jsx"],
+                                        "fsd_frontend")
+        self.assertEqual(wrong["recall_adjudicated"], 0.5)
+        self.assertEqual(wrong["precision_adjudicated"], 0.5)
+        same = agent.score_adjudicated(agent.GOLD["layered"], "layered")
+        self.assertEqual(same["recall_adjudicated"], 1.0)
+        for profile, mapping in agent.GOLD_ALTERNATIVES.items():
+            for gold, alternatives in mapping.items():
+                self.assertIn(gold, agent.GOLD[profile])
+                for path in alternatives:
+                    self.assertTrue((agent.ROOT / path).is_file(), path)
+
 
 if __name__ == "__main__":
     unittest.main()
